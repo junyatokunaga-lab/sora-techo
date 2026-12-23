@@ -1,0 +1,18 @@
+{
+  "name": "そら手帳｜天気と気圧の予定帳",
+  "short_name": "そら手帳",
+  "description": "気象庁データで日付ごとの気圧・天気イラストを確認しながら一日の予定を管理できるアプリ",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#2B6FA8",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

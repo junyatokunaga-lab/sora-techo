@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>そら手帳｜天気と気圧の予定帳</title>
+  <meta name="description" content="気象庁データから現在地の気圧（数値・時間帯別推移）と詳細な天気イラストを日付ごとに表示し、スマホ・PCの両方で一日の予定を管理できるWebアプリ。" />
+  <meta name="theme-color" content="#256BA3" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="そら手帳" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen pb-24 lg:pb-10">
+  <!-- Sticky Top Header -->
+  <header class="sticky top-0 z-30 bg-[var(--background)]/92 backdrop-blur border-b border-[var(--border)]">
+    <div class="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl flex items-center justify-center bg-[var(--primary)]/12 border border-[var(--primary)]/25 shrink-0" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <circle cx="9.5" cy="9.5" r="4.2" fill="#F5A623"/>
+            <path d="M8.5 18h8a3.5 3.5 0 0 0 .4-6.98A4.8 4.8 0 0 0 7.7 12.1 3 3 0 0 0 8.5 18Z" fill="var(--primary)"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight truncate">そら手帳</h1>
+          <p id="header-source-text" class="text-xs text-[var(--muted-foreground)] leading-tight truncate">天気と気圧の予定帳</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btn-location" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition text-xs font-medium max-w-[140px] sm:max-w-[220px]" title="地域を選択・現在地取得">
+          <svg class="w-3.5 h-3.5 text-[var(--primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+            <circle cx="12" cy="10" r="3"/>
+          </svg>
+          <span id="current-location-label" class="truncate">東京都</span>
+        </button>
+
+        <button id="btn-calendar-modal" type="button" class="p-2 rounded-full bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition" aria-label="カレンダーから日付を選ぶ" title="カレンダーから日付を選ぶ">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+        </button>
+
+        <button id="btn-theme-toggle" type="button" class="p-2 rounded-full bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition" aria-label="テーマ切り替え" title="ライト/ダーク切替">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+          </svg>
+        </button>
+        <button id="btn-refresh" type="button" class="p-2 rounded-full bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition" aria-label="気象庁データを最新に更新" title="最新データを取得">
+          <svg id="refresh-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/>
+            <polyline points="21 3 21 8 16 8"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-3.5 sm:px-6 pt-3.5 sm:pt-5 space-y-4">
+
+    <!-- Status Banner (subtle, informative) -->
+    <div id="status-bar" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-1">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="status-dot" class="inline-block w-2 h-2 rounded-full bg-[var(--success)] shrink-0"></span>
+        <span id="status-message" class="truncate">気象庁データ読み込み中…</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-gps-quick" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/50 text-[var(--foreground)] transition">
+          <svg class="w-3 h-3 text-[var(--primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/>
+          </svg>
+          現在地
+        </button>
+        <button id="btn-today-quick" type="button" class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/50 text-[var(--foreground)] transition">今日へ</button>
+      </div>
+    </div>
+
+    <!-- Horizontal Multi-Day Date & Weather Ribbon -->
+    <section aria-label="日別の天気と気圧">
+      <div id="date-ribbon" class="flex gap-2 overflow-x-auto no-scrollbar pb-1 snap-x"></div>
+    </section>
+
+    <!-- Main Two-Column Responsive Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
+
+      <!-- Left Column: Detailed Weather Illustration + Numeric Pressure Panel -->
+      <section class="lg:col-span-5 space-y-4 lg:sticky lg:top-[72px]" aria-label="選択日の天気と気圧">
+
+        <!-- Hero Weather + Pressure Card -->
+        <div class="card-surface rounded-2xl p-4 sm:p-5 space-y-4">
+          <!-- Selected Date Heading -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="selected-date-heading" class="text-lg sm:text-xl font-bold tracking-tight tabular-nums">12月23日(水)</h2>
+                <span id="selected-day-rel" class="text-xs font-medium px-2 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)]">今日</span>
+              </div>
+              <p id="selected-weather-label" class="text-sm font-medium mt-0.5 leading-snug">晴れ 昼過ぎからくもり</p>
+            </div>
+            <button id="btn-pressure-mode" type="button" class="shrink-0 text-xs px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:border-[var(--primary)]/40 transition" title="海面気圧と現地気圧を切り替え">
+              海面気圧
+            </button>
+          </div>
+
+          <!-- Detailed Weather Illustration + Big Numeric Pressure -->
+          <div class="grid grid-cols-12 gap-3.5 items-center">
+            <!-- Large Detailed SVG Scene Illustration -->
+            <div class="col-span-6 sm:col-span-6">
+              <div id="hero-weather-art" class="w-full aspect-[4/3] rounded-2xl overflow-hidden border border-[var(--border)] flex items-center justify-center"></div>
+            </div>
+
+            <!-- Numeric Atmospheric Pressure Readout -->
+            <div class="col-span-6 sm:col-span-6 space-y-2 min-w-0">
+              <div>
+                <div class="text-xs text-[var(--muted-foreground)]" id="hero-pressure-caption">日平均気圧</div>
+                <div class="flex items-baseline gap-1 mt-0.5 flex-wrap">
+                  <span id="hero-pressure-val" class="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums leading-none">1028.6</span>
+                  <span class="text-xs sm:text-sm font-medium text-[var(--muted-foreground)]">hPa</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span id="hero-pressure-badge" class="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--success)]/15 text-[var(--success)]">安定</span>
+                <span id="hero-pressure-delta" class="text-xs font-medium tabular-nums text-[var(--muted-foreground)]">前日比 -0.9</span>
+              </div>
+
+              <div class="pt-1 border-t border-[var(--border)] flex items-baseline gap-3 tabular-nums">
+                <div class="flex items-baseline gap-1">
+                  <span class="text-xs text-[var(--muted-foreground)]">最高</span>
+                  <span id="hero-temp-max" class="text-base font-bold text-[var(--error)]">13°</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                  <span class="text-xs text-[var(--muted-foreground)]">最低</span>
+                  <span id="hero-temp-min" class="text-base font-bold text-[var(--primary)]">2°</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- AMeDAS Live Observation Strip (shown for Today) -->
+          <div id="amedas-strip" class="hidden rounded-xl bg-[var(--content)] border border-[var(--border)] px-3 py-2.5 text-xs space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold flex items-center gap-1.5">
+                <span class="inline-block w-1.5 h-1.5 rounded-full bg-[var(--success)]"></span>
+                <span id="amedas-station-label">アメダス東京 実況</span>
+              </span>
+              <span id="amedas-time-label" class="text-[var(--muted-foreground)] tabular-nums">08:30観測</span>
+            </div>
+            <div class="flex flex-wrap gap-x-3.5 gap-y-1 text-[var(--muted-foreground)] tabular-nums">
+              <span>海面 <strong id="amedas-normal-p" class="text-[var(--foreground)] font-semibold">1030.7</strong> hPa</span>
+              <span>現地 <strong id="amedas-local-p" class="text-[var(--foreground)] font-semibold">1027.6</strong> hPa</span>
+              <span>気温 <strong id="amedas-temp" class="text-[var(--foreground)] font-semibold">4.7</strong>°C</span>
+              <span>湿度 <strong id="amedas-hum" class="text-[var(--foreground)] font-semibold">71</strong>%</span>
+              <span>風 <strong id="amedas-wind" class="text-[var(--foreground)] font-semibold">2.1</strong> m/s</span>
+            </div>
+          </div>
+
+          <!-- Detailed 3-Time-Slot Weather Progression (朝 / 昼 / 夜) -->
+          <div id="day-period-strip" class="grid grid-cols-3 gap-2"></div>
+
+          <!-- Key Weather Metrics Grid -->
+          <div class="grid grid-cols-4 gap-2 pt-1 border-t border-[var(--border)] text-center tabular-nums">
+            <div class="rounded-lg bg-[var(--content)]/60 py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">降水確率</div>
+              <div id="metric-pop" class="text-sm font-bold mt-0.5">20%</div>
+            </div>
+            <div class="rounded-lg bg-[var(--content)]/60 py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">降水量</div>
+              <div id="metric-rain" class="text-sm font-bold mt-0.5">4.0mm</div>
+            </div>
+            <div class="rounded-lg bg-[var(--content)]/60 py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">平均湿度</div>
+              <div id="metric-hum" class="text-sm font-bold mt-0.5">68%</div>
+            </div>
+            <div class="rounded-lg bg-[var(--content)]/60 py-2 px-1">
+              <div class="text-xs text-[var(--muted-foreground)]">最大風速</div>
+              <div id="metric-wind" class="text-sm font-bold mt-0.5">4.0m/s</div>
+            </div>
+          </div>
+
+          <!-- Official JMA Forecast Sentence & Reliability -->
+          <div id="jma-detail-box" class="rounded-xl bg-[var(--content)] border border-[var(--border)] p-3 text-xs leading-relaxed space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-[var(--foreground)]">気象庁 予報概況</span>
+              <span id="jma-reliability" class="hidden px-2 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] font-medium">信頼度 A</span>
+            </div>
+            <p id="jma-weather-text" class="text-[var(--foreground)]/90"></p>
+            <p id="jma-wind-text" class="text-[var(--muted-foreground)]"></p>
+          </div>
+        </div>
+
+        <!-- Hourly Atmospheric Pressure Curve Card -->
+        <div id="pressure-chart-card" class="card-surface rounded-2xl p-4 sm:p-5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold">時間帯別の気圧推移（hPa）</h3>
+              <p id="chart-subtitle" class="text-xs text-[var(--muted-foreground)] tabular-nums">最低 — / 最高 — / 変動幅 —</p>
+            </div>
+            <div id="chart-hover-pill" class="hidden text-xs font-semibold tabular-nums px-2.5 py-1 rounded-full bg-[var(--primary)]/12 text-[var(--primary)]"></div>
+          </div>
+
+          <div id="pressure-chart-wrap" class="w-full overflow-x-auto">
+            <div id="pressure-chart" class="min-w-[280px] w-full"></div>
+          </div>
+
+          <!-- Always-visible numeric pressure checkpoints for mobile & quick scanning -->
+          <div id="pressure-checkpoints" class="grid grid-cols-5 gap-1.5 pt-2 border-t border-[var(--border)] text-center tabular-nums"></div>
+
+          <p id="pressure-advice-line" class="text-xs text-[var(--muted-foreground)] leading-relaxed flex items-start gap-1.5 pt-0.5"></p>
+        </div>
+
+        <!-- Attribution Card -->
+        <div class="px-2 text-xs text-[var(--muted-foreground)] leading-relaxed space-y-1">
+          <p>
+            出典：
+            <a href="https://www.jma.go.jp/bosai/forecast/" target="_blank" rel="noopener noreferrer" class="text-[var(--link)] hover:underline">気象庁（天気予報・アメダス実況）</a>
+            ／
+            <a href="https://open-meteo.com/en/docs/jma-api" target="_blank" rel="noopener noreferrer" class="text-[var(--link)] hover:underline">気象庁 数値予報モデル GSM/MSM（Open-Meteo JMA API）</a>
+          </p>
+          <p id="attribution-updated" class="tabular-nums"></p>
+        </div>
+      </section>
+
+      <!-- Right Column: Daily Schedule Planner -->
+      <section class="lg:col-span-7 space-y-4" aria-label="一日の予定">
+
+        <!-- Schedule Header + Mood/Condition Bar -->
+        <div class="card-surface rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-2 min-w-0">
+              <button id="btn-prev-day" type="button" class="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)] transition" aria-label="前日">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <div class="min-w-0">
+                <h2 class="text-base sm:text-lg font-bold tracking-tight flex items-center gap-2">
+                  <span>一日の予定</span>
+                  <span id="schedule-count-badge" class="text-xs font-semibold tabular-nums px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)]">0件</span>
+                </h2>
+                <p id="schedule-date-sub" class="text-xs text-[var(--muted-foreground)] tabular-nums truncate">2026年12月23日(水)</p>
+              </div>
+              <button id="btn-next-day" type="button" class="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)] transition" aria-label="翌日">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button id="btn-copy-day" type="button" class="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)] transition" title="天気・気圧と予定をコピー">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span class="hidden sm:inline">コピー</span>
+              </button>
+              <button id="btn-open-add-desktop" type="button" class="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                予定を追加
+              </button>
+            </div>
+          </div>
+
+          <!-- Daily Condition / Pressure Sensitivity Log -->
+          <div class="rounded-xl bg-[var(--content)] border border-[var(--border)] p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-semibold text-[var(--foreground)]">この日の体調メモ</span>
+              <div id="mood-selector" class="flex items-center gap-1.5 flex-wrap"></div>
+            </div>
+            <input id="daily-note-input" type="text" placeholder="気圧変化の体感や一言メモを記録（例：午後は少し眠い、薬を持参）" class="w-full text-xs sm:text-sm rounded-lg px-3 py-2 bg-[var(--card)] border border-[var(--border)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] transition" />
+          </div>
+
+          <!-- Quick Inline Add Form (Desktop friendly) -->
+          <form id="quick-add-form" class="hidden sm:flex items-center gap-2 p-2 rounded-xl bg-[var(--content)]/60 border border-[var(--border)]">
+            <input id="quick-time" type="time" value="10:00" class="text-xs tabular-nums rounded-lg px-2 py-2 bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)] w-[116px] shrink-0" aria-label="開始時刻" />
+            <input id="quick-title" type="text" placeholder="予定をすばやく追加（Enterで登録）" class="text-sm rounded-lg px-3 py-2 bg-[var(--card)] border border-[var(--border)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] flex-1 min-w-0" aria-label="予定タイトル" />
+            <select id="quick-category" class="text-xs rounded-lg px-2 py-2 bg-[var(--card)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)] shrink-0" aria-label="カテゴリ">
+              <option value="work">仕事</option>
+              <option value="outing">外出</option>
+              <option value="health">健康</option>
+              <option value="shopping">買物</option>
+              <option value="hobby">趣味</option>
+              <option value="rest">休憩</option>
+            </select>
+            <button type="submit" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition shrink-0">追加</button>
+          </form>
+
+          <!-- Category Filter Tabs -->
+          <div id="filter-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+          <!-- Schedule Timeline List -->
+          <div id="schedule-list" class="space-y-2.5"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Mobile Floating Action Button -->
+  <button id="fab-add" type="button" class="lg:hidden fixed right-4 bottom-5 z-30 flex items-center gap-1.5 px-4 py-3 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] shadow-lg font-semibold text-sm active:scale-95 transition" aria-label="予定を追加">
+    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    予定を追加
+  </button>
+
+  <!-- Modal: Add / Edit Schedule -->
+  <div id="modal-schedule" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 sheet-backdrop">
+    <div class="slide-up w-full sm:max-w-md bg-[var(--card)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-schedule-title" class="text-base font-bold">予定を追加</h3>
+        <button id="btn-close-schedule-modal" type="button" class="p-1.5 rounded-lg hover:bg-[var(--content)] transition" aria-label="閉じる">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form id="form-schedule" class="space-y-3.5">
+        <input type="hidden" id="edit-event-id" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block space-y-1 text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]">日付</span>
+            <input id="input-date" type="date" required class="w-full text-sm tabular-nums rounded-xl px-3 py-2 bg-[var(--content)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+          </label>
+          <label class="flex items-center gap-2 text-xs pt-5 cursor-pointer select-none">
+            <input id="input-all-day" type="checkbox" class="w-4 h-4 accent-[var(--primary)] rounded" />
+            <span class="font-medium">終日の予定</span>
+          </label>
+        </div>
+
+        <label class="block space-y-1 text-xs">
+          <span class="font-medium text-[var(--muted-foreground)]">タイトル *</span>
+          <input id="input-title" type="text" required maxlength="80" placeholder="例：打ち合わせ、病院、ランニング" class="w-full text-sm rounded-xl px-3 py-2.5 bg-[var(--content)] border border-[var(--border)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+        </label>
+
+        <div id="time-fields-row" class="grid grid-cols-2 gap-3">
+          <label class="block space-y-1 text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]">開始時刻</span>
+            <input id="input-start" type="time" value="09:00" class="w-full text-sm tabular-nums rounded-xl px-3 py-2 bg-[var(--content)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+          </label>
+          <label class="block space-y-1 text-xs">
+            <span class="font-medium text-[var(--muted-foreground)]">終了時刻</span>
+            <input id="input-end" type="time" value="10:00" class="w-full text-sm tabular-nums rounded-xl px-3 py-2 bg-[var(--content)] border border-[var(--border)] focus:outline-none focus:border-[var(--primary)]" />
+          </label>
+        </div>
+
+        <div id="modal-weather-hint" class="hidden rounded-xl bg-[var(--content)] border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted-foreground)] tabular-nums"></div>
+
+        <div class="space-y-1.5 text-xs">
+          <span class="font-medium text-[var(--muted-foreground)]">カテゴリ</span>
+          <div id="modal-category-pills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <label class="block space-y-1 text-xs">
+          <span class="font-medium text-[var(--muted-foreground)]">メモ・持ち物（任意）</span>
+          <textarea id="input-memo" rows="2" maxlength="300" placeholder="場所、持ち物（折りたたみ傘・薬など）" class="w-full text-sm rounded-xl px-3 py-2 bg-[var(--content)] border border-[var(--border)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)] resize-none"></textarea>
+        </label>
+
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button id="btn-delete-event" type="button" class="hidden px-3 py-2.5 rounded-xl text-xs font-semibold text-[var(--error)] border border-[var(--error)]/30 hover:bg-[var(--error)]/10 transition">削除</button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button id="btn-cancel-event" type="button" class="px-4 py-2.5 rounded-xl text-xs font-medium border border-[var(--border)] hover:bg-[var(--content)] transition">キャンセル</button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition">保存</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Location Picker (47 Prefectures + GPS) -->
+  <div id="modal-location" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 sheet-backdrop">
+    <div class="slide-up w-full sm:max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-xl p-5 space-y-3.5 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <h3 class="text-base font-bold">地域を選択</h3>
+        <button id="btn-close-location-modal" type="button" class="p-1.5 rounded-lg hover:bg-[var(--content)] transition" aria-label="閉じる">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <button id="btn-modal-gps" type="button" class="shrink-0 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[var(--primary)]/12 border border-[var(--primary)]/30 text-[var(--primary)] font-semibold text-sm hover:bg-[var(--primary)]/18 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+        GPSで現在地を自動取得する
+      </button>
+
+      <input id="location-search" type="search" placeholder="都道府県名で検索（例：大阪、福岡、札幌）" class="shrink-0 w-full text-sm rounded-xl px-3.5 py-2 bg-[var(--content)] border border-[var(--border)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+
+      <div id="location-list" class="overflow-y-auto space-y-3 pr-1 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Month Calendar Picker -->
+  <div id="modal-calendar" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 sheet-backdrop">
+    <div class="slide-up w-full sm:max-w-sm bg-[var(--card)] border border-[var(--border)] rounded-t-2xl sm:rounded-2xl shadow-xl p-5 space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">日付を選択</h3>
+        <button id="btn-close-calendar-modal" type="button" class="p-1.5 rounded-lg hover:bg-[var(--content)] transition" aria-label="閉じる">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="flex items-center justify-between">
+        <button id="cal-prev-month" type="button" class="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)]" aria-label="前月">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div id="cal-month-title" class="text-sm font-bold tabular-nums">2026年12月</div>
+        <button id="cal-next-month" type="button" class="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)]" aria-label="翌月">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+      <div class="grid grid-cols-7 gap-1 text-center text-xs text-[var(--muted-foreground)] font-medium">
+        <div class="text-[var(--error)]">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-[var(--primary)]">土</div>
+      </div>
+      <div id="cal-days-grid" class="grid grid-cols-7 gap-1"></div>
+      <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+        <span class="flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[var(--primary)]"></span>予定あり</span>
+        <button id="cal-jump-today" type="button" class="text-[var(--primary)] font-semibold hover:underline">今日へ戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-20 lg:bottom-6 z-50 px-4 py-2.5 rounded-full bg-[var(--foreground)] text-[var(--background)] text-xs font-medium shadow-lg flex items-center gap-3 whitespace-nowrap max-w-[92vw]">
+    <span id="toast-msg" class="truncate"></span>
+    <button id="toast-undo" type="button" class="hidden font-bold underline">元に戻す</button>
+  </div>
+  <script src="./app.js"></script>
+  <script>
+    (() => {
+      const btn = document.getElementById('btn-theme-toggle');
+      const root = document.documentElement;
+      const saved = localStorage.getItem('sora_techo_theme');
+      if (saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+      btn?.addEventListener('click', () => {
+        const cur = root.getAttribute('data-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        const next = cur === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        localStorage.setItem('sora_techo_theme', next);
+      });
+    })();
+  </script>
+</body>
+</html>
